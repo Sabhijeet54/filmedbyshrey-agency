@@ -1,0 +1,34 @@
+# SITE_ADDRESS is ":80" until a domain points at the server; set it to the domain
+# (e.g. "shreytalent.in, www.shreytalent.in") and Caddy obtains HTTPS certificates automatically.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	request_body {
+		max_size 60MB
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	# Approved, metadata-stripped public photos only. Private files are never on this path.
+	handle_path /media/public/* {
+		root * /srv/media/public
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+	@private path /media/private/* /_protected/*
+	respond @private 404
+
+	@backend path /api/* /staff/* /static/*
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+	log {
+		output stdout
+		format console
+	}
+}

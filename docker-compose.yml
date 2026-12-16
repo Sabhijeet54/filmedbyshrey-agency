@@ -1,0 +1,95 @@
+name: agency
+
+x-backend-env: &backend-env
+  env_file: .env
+  environment:
+    POSTGRES_HOST: db
+    REDIS_URL: redis://redis:6379/0
+    MEDIA_ROOT: /data/media
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+
+  migrate:
+    build: ./backend
+    <<: *backend-env
+    command: ["sh", "/app/entrypoint-migrate.sh"]
+    volumes: [media_private:/data/media/private, media_public:/data/media/public]
+    depends_on:
+      db: {condition: service_healthy}
+    restart: "no"
+
+  backend:
+    build: ./backend
+    <<: *backend-env
+    restart: unless-stopped
+    volumes: [media_private:/data/media/private, media_public:/data/media/public]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/site')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build: ./backend
+    <<: *backend-env
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "2"]
+    volumes: [media_private:/data/media/private, media_public:/data/media/public]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  beat:
+    build: ./backend
+    <<: *backend-env
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "beat", "-l", "info", "-s", "/tmp/celerybeat-schedule"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      INTERNAL_API_URL: http://backend:8000
+      NEXT_PUBLIC_NOINDEX: ${NOINDEX:-0}
+    depends_on: [backend]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media_public:/srv/media/public:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend, backend]
+
+volumes:
+  pgdata:
+  media_private:
+  media_public:
+  caddy_data:
+  caddy_config:

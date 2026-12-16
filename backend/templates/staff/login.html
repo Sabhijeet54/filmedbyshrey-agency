@@ -1,0 +1,48 @@
+{% extends "admin/base_site.html" %}
+{% block title %}Staff sign in{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .mfa-wrap{max-width:420px;margin:40px auto;background:var(--body-bg);padding:28px;border:1px solid var(--hairline-color);border-radius:12px}
+  .mfa-wrap label{display:block;font-weight:600;margin:12px 0 4px}
+  .mfa-wrap input[type=text],.mfa-wrap input[type=email],.mfa-wrap input[type=password]{width:100%;padding:10px;box-sizing:border-box;font-size:15px}
+  .mfa-wrap .btn{margin-top:18px;width:100%;padding:11px;font-size:15px;background:#c22c36;border:0;color:#fff;border-radius:30px;cursor:pointer}
+  .mfa-err{background:#fdecec;color:#8a1c22;padding:10px;border-radius:8px;margin-bottom:10px}
+  .qr svg{width:220px;height:220px;display:block;margin:12px auto}
+  .secret{font-family:monospace;word-break:break-all;font-size:12px;background:var(--darkened-bg);padding:8px;border-radius:6px}
+</style>{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block content %}
+<div class="mfa-wrap">
+  {% if error %}<div class="mfa-err">{{ error }}</div>{% endif %}
+  {% if step == "password" %}
+    <h1>Staff sign in</h1>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="step" value="password"><input type="hidden" name="next" value="{{ next }}">
+      <label for="id_email">Email</label>{{ form.email }}
+      <label for="id_password">Password</label>{{ form.password }}
+      <button class="btn" type="submit">Continue</button>
+    </form>
+    <p style="margin-top:14px;color:var(--body-quiet-color)">Two-factor authentication is required for all staff.</p>
+  {% elif step == "enroll" %}
+    <h1>Set up two-factor authentication</h1>
+    <p>Signed in as {{ staff_email }}. Scan this QR code with Google Authenticator, Microsoft Authenticator or 1Password, then enter the 6-digit code.</p>
+    <div class="qr">{{ qr }}</div>
+    <p>Can't scan? Enter this key manually:</p><div class="secret">{{ secret_hint }}</div>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="step" value="code"><input type="hidden" name="next" value="{{ next }}">
+      <label for="id_code">6-digit code</label>{{ form.code }}
+      <button class="btn" type="submit">Verify &amp; sign in</button>
+    </form>
+    <p><a href="?restart=1">Start over</a></p>
+  {% else %}
+    <h1>Enter your code</h1>
+    <p>Open your authenticator app for {{ staff_email }}.</p>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="step" value="code"><input type="hidden" name="next" value="{{ next }}">
+      <label for="id_code">6-digit code</label>{{ form.code }}
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <p><a href="?restart=1">Use a different account</a></p>
+  {% endif %}
+</div>
+{% endblock %}

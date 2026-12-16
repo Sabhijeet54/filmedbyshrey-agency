@@ -1,0 +1,34 @@
+@import "tailwindcss";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/dm-sans";
+
+@theme {
+  --color-paper: #ffffff;
+  --color-ink: #23272b;
+  --color-muted: #5d646b;
+  --color-line: #e8e3e1;
+  --color-studio: #c22c36;
+  --color-studio-dark: #9e2029;
+  --color-blush: #f9e1e2;
+  --color-blush-deep: #efc3c6;
+  --color-forest: #1e4a3d;
+  --color-gold: #b98a2c;
+  --color-cloud: #f6f4f3;
+  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 22px;
+}
+
+html { color: var(--color-ink); background: var(--color-paper); }
+body { font-family: var(--font-sans); font-size: 16.5px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.03em; line-height: 1.08; font-weight: 700; }
+::selection { background: var(--color-blush-deep); }
+:focus-visible { outline: 3px solid var(--color-studio); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* The studio backdrop: a seamless paper sweep with a soft halo behind each portrait. */
+.backdrop-sweep { background: radial-gradient(120% 70% at 50% 108%, rgba(0,0,0,.06), transparent 60%), var(--color-blush); }
+.halo { position: absolute; inset: 14% 10% auto; aspect-ratio: 1; border-radius: 9999px; background: var(--color-blush-deep); opacity: .65; }
+
+@keyframes roll-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.roll { transform-origin: top; animation: roll-down 1.1s cubic-bezier(.2,.7,.1,1) both; }

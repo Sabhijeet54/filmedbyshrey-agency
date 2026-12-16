@@ -1,0 +1,146 @@
+# Modeling & talent agency platform
+
+A managed modeling and casting agency website built from the SRS (v1.0, 16 Dec 2026). It has four parts:
+
+- **Public site and talent directory**, with filters for work city, language, category, age, height and Instagram followers.
+- **Model portal**: profile, photos, private rate, follower count, Filmed by Shrey shoot requests and bookings.
+- **Brand portal**: shortlist, campaign enquiries, accepting quotes, bookings, payments and contracts.
+- **Staff portal** at `/staff/`, with mandatory two-factor sign-in. It covers the review queue, photo moderation, badges, the enquiry CRM, quotes, bookings, payments, payouts, contracts, packages, settings and the audit log.
+
+| Layer | Tech |
+|---|---|
+| Frontend | Next.js 15 (App Router, TypeScript, Tailwind v4) |
+| Backend | Django 5.2 + Django REST Framework, Django admin as the staff portal |
+| Database | PostgreSQL 16 |
+| Jobs | Celery + Redis (emails, badge expiry and reminders) |
+| Web server | Caddy (routing, gzip, automatic HTTPS once a domain is set) |
+| Deploy | Docker Compose on the EC2 server |
+
+## Deploy / update
+
+From your Mac, inside this folder:
+
+```bash
+./deploy.sh ~/path/to/filmedbyshrey.pem you@youremail.com
+```
+
+On the **first run** the script does all of the following:
+
+- installs Docker
+- adds swap if the instance is small
+- generates `.env` with a random secret key and database password
+- builds and starts all containers
+- installs the daily backup job
+- creates the **owner account** for the email you pass, and prints a temporary password **once**
+
+Later runs only upload the code and rebuild. Your `.env`, database and photos are kept.
+
+**Before you deploy**, the AWS security group for the instance must allow inbound:
+
+- **22** from your IP
+- **80** and **443** from anywhere
+
+### First sign-in (owner)
+1. Open `http://13.201.89.150/staff/` and sign in with the owner email and temporary password.
+2. Scan the QR code with Google Authenticator, Microsoft Authenticator or 1Password, then enter the 6-digit code. Two-factor sign-in is required for every staff account.
+3. Change your password from the link at the top right.
+4. In **Site settings & policies**, set:
+   - the agency name, support email, phone and WhatsApp
+   - the hero photo (rights-cleared)
+   - the policies (see "Decisions still open" below)
+5. Create staff accounts under **Users** (role "Customer support / casting manager"). Then add each one to a group: *Casting manager*, *Customer support*, *Finance* or *Admin*. Staff set up their own two-factor on first sign-in. If someone loses their phone, delete their device under **TOTP devices**.
+
+### Turning on a domain + HTTPS
+1. Point the domain's A record at `13.201.89.150`.
+2. On the server, edit `/opt/agency/.env`:
+   ```
+   SITE_ADDRESS=yourdomain.in, www.yourdomain.in
+   DJANGO_ALLOWED_HOSTS=yourdomain.in,www.yourdomain.in,13.201.89.150,localhost,backend
+   DJANGO_CSRF_TRUSTED_ORIGINS=https://yourdomain.in,https://www.yourdomain.in
+   SITE_URL=https://yourdomain.in
+   SECURE_COOKIES=1
+   NOINDEX=0          # only when you're ready for Google to index the site
+   ```
+3. `cd /opt/agency && sudo docker compose up -d`. Caddy gets the certificate automatically.
+
+### Email
+Until SMTP is configured, emails are only written to the backend log: `sudo docker compose logs backend`. That includes verification, password reset and the notifications to staff, models and brands. To send real email, put your provider's details in the `EMAIL_*` values in `.env`, for example Amazon SES, Zoho or Google Workspace SMTP. Use:
+
+```
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+```
+
+and set `AGENCY_NOTIFY_EMAILS` to the inboxes that should get "new enquiry" alerts.
+
+## Operations
+
+| Task | Command (on the server, in `/opt/agency`) |
+|---|---|
+| Status | `sudo docker compose ps` |
+| Logs | `sudo docker compose logs -f backend` (or `frontend`, `caddy`, `worker`) |
+| Restart | `sudo docker compose restart` |
+| Django shell | `sudo docker compose exec backend python manage.py shell` |
+| Manual backup | `sudo /usr/local/bin/agency-backup` |
+
+### Backups
+`deploy/backup.sh` runs daily at 02:30 server time, from root's crontab. It writes a PostgreSQL dump plus archives of private and public media to `/opt/agency-backups` and keeps 14 days. **Copy these off the server** (for example `aws s3 sync`), because a backup that lives on the same disk doesn't protect against losing the instance.
+
+**Restore:**
+```bash
+cd /opt/agency
+sudo docker compose stop backend worker beat
+sudo docker compose exec -T db pg_restore -U agency -d agency --clean --if-exists < /opt/agency-backups/db-YYYYMMDD-HHMM.dump
+for v in media_private media_public; do sudo docker run --rm -v agency_$v:/v -v /opt/agency-backups:/in alpine sh -c "cd /v && tar xzf /in/$v-YYYYMMDD-HHMM.tgz"; done
+sudo docker compose up -d
+```
+
+### Rollback
+Every deploy replaces the code in `/opt/agency`. To roll back:
+
+1. Redeploy the previous copy of this folder from your Mac with `./deploy.sh`.
+2. If a database migration caused the problem, restore the database dump taken before the deploy (see Restore above).
+3. Take a manual backup before risky updates.
+
+## Local development
+```bash
+# backend
+cd backend && pip install -r requirements.txt
+export DJANGO_DEBUG=1   # uses local Postgres agency/agency@localhost
+python manage.py migrate && python manage.py setup_agency && python manage.py create_owner you@example.com
+python manage.py runserver
+# frontend
+cd frontend && npm install && npm run dev   # proxies /api, /staff, /media to :8000
+```
+Tests: `cd backend && DJANGO_DEBUG=1 TESTING=1 python manage.py test core.tests`. There are 19 acceptance tests covering SRS section 15:
+
+- privacy leaks and cross-tenant isolation
+- follower thresholds and work-location search
+- package price snapshots and the featured flow
+- quotes, bookings and payments, plus idempotency
+- staff two-factor and upload validation
+
+## How privacy is enforced
+- Client and guest API responses are built from explicit allow-lists (`talent/serializers.py`). Phone, email, legal name, date of birth, Instagram handle and link, rates (unless your price policy allows), notes, payouts and file keys are never included.
+- Original photos and unapproved derivatives live in a private volume that the web server can't reach. Approved photos are re-encoded (EXIF/GPS stripped) and copied to the public volume under random names. They are deleted from there when a profile is hidden or suspended.
+- Bios and other client-facing text are checked for phone numbers, emails, links and @handles.
+- Every badge, review, status change, payment and private-data view is written to the **audit log**.
+- Staff can only sign in through `/staff/`, with two-factor. The public login refuses staff accounts.
+
+## Decisions still open (SRS section 16)
+Everything below is configurable and nothing is hard-coded. The current defaults:
+
+| Decision | Current default | Where to change |
+|---|---|---|
+| Agency name / domain | "Shrey Talent", IP only | Site settings, `.env` |
+| Guest access | Preview cards; full profiles need a brand login | Site settings |
+| Price visibility | "Request quotation" (no amounts shown) | Site settings |
+| Display name | Model's alias | Site settings |
+| Minimum age | 18 | Site settings |
+| Featured eligibility | All 4 packages eligible; manual staff activation after delivery | Portfolio packages |
+| Featured validity | Lifetime (blank) | Site settings or per package |
+| Appearance filter | Off | Site settings |
+| Commission, advance %, tax, payout schedule | Not assumed; staff enter line items per quote | Quotes |
+| Terms & privacy wording | Draft summaries marked "draft" | `frontend/src/app/terms`, `privacy` |
+| Search indexing | Off (`NOINDEX=1`) | `.env` |
+
+Not built in this release (SRS "LATER"): payment gateway, e-signature, Instagram API integration, WhatsApp/SMS, calendar availability and casting calls.

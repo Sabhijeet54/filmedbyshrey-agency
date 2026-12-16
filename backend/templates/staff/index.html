@@ -1,0 +1,17 @@
+{% extends "admin/index.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+ .ops-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:0 0 24px}
+ .ops-card{display:block;border:1px solid var(--hairline-color);border-radius:12px;padding:14px 16px;text-decoration:none!important;background:var(--body-bg)}
+ .ops-card .n{font-size:28px;font-weight:700;color:var(--body-fg)}
+ .ops-card .l{color:var(--body-quiet-color);font-size:13px}
+ .ops-card.hot{border-color:#c22c36}
+ .ops-card.hot .n{color:#c22c36}
+</style>{% endblock %}
+{% block content %}
+<h2 style="margin-top:0">Today</h2>
+<div class="ops-grid">
+{% for row in dashboard %}<a class="ops-card{% if row.count %} hot{% endif %}" href="{{ row.url }}"><div class="n">{{ row.count }}</div><div class="l">{{ row.label }}</div></a>{% endfor %}
+</div>
+{{ block.super }}
+{% endblock %}

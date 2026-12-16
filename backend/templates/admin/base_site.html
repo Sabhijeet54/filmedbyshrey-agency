@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Staff portal') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+:root, html[data-theme="light"] {
+  --primary: #23272b; --secondary: #23272b; --accent: #f9e1e2; --primary-fg: #fff;
+  --header-color: #fff; --header-branding-color: #fff; --header-bg: #23272b; --header-link-color: #fff;
+  --breadcrumbs-bg: #c22c36; --breadcrumbs-link-fg: #fff; --breadcrumbs-fg: #fde8ea;
+  --link-fg: #9e2029; --link-hover-color: #c22c36; --link-selected-fg: #c22c36;
+  --button-bg: #c22c36; --button-hover-bg: #9e2029; --default-button-bg: #23272b; --default-button-hover-bg: #000;
+  --selected-row: #fdf1f1;
+}
+#header { padding: 12px 40px; }
+#site-name a { font-weight: 700; letter-spacing: -0.02em; }
+.module h2, .module caption, .inline-group h2 { background: #23272b; }
+</style>{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Staff portal') }}</a></div>{% endblock %}
+{% block nav-global %}{% endblock %}
