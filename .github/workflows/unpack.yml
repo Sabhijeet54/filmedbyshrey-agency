@@ -1,0 +1,21 @@
+name: Unpack import
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract import.tar.gz into the repository
+        run: |
+          if [ ! -f import.tar.gz ]; then echo "Nothing to import"; exit 0; fi
+          tar xzf import.tar.gz
+          git rm -q --cached import.tar.gz && rm import.tar.gz
+          git config user.name "Claude"
+          git config user.email "noreply@anthropic.com"
+          git add -A
+          git commit -m "Modeling & talent agency platform (SRS v1.0)" -m "Django + DRF backend, Next.js frontend, staff portal with 2FA, Docker Compose + Caddy deployment, acceptance tests."
+          git push
